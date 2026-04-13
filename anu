@@ -1,0 +1,222 @@
+import pygame
+import sys
+import random
+
+pygame.init()
+pygame.mixer.init()
+
+width = 1200
+height = 600
+
+win = (181, 0, 0)
+
+score = 0
+
+screen = pygame.display.set_mode((width, height))
+pygame.display.set_caption("Game Proto, Tugas part 1")
+clock = pygame.time.Clock()
+
+#sekumpulan sound
+pygame.mixer.music.load("cat_pasidle.mp3")
+pygame.mixer.music.set_volume(1.0)
+pygame.mixer.music.play(-1)
+
+makanikan = pygame.mixer.Sound("cat_makanikan.mp3")
+makanikan.set_volume(0.1)
+pasmeledak = pygame.mixer.Sound("cat_pasmeledak.mp3")
+anu = pygame.mixer.Sound("cat_anu.mp3")
+anu.set_volume(1.0)
+
+class Character:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.speed = 7
+        self.alive = True
+
+        #jalan
+        self.jalan_kiri = pygame.image.load("cat_jalan.png").convert_alpha()
+        self.jalan_kiri = pygame.transform.scale(self.jalan_kiri, (150, 160))
+        self.jalan_kanan = pygame.transform.flip(self.jalan_kiri, True, False)
+
+        #idle
+        self.idle = pygame.image.load("cat_idle.png").convert_alpha()
+        self.idle = pygame.transform.scale(self.idle, (150, 160))
+
+        self.img = self.idle
+        self.width, self.height = self.img.get_size()
+
+    def draw(self, surface):
+        surface.blit(self.img, (self.x, self.y))
+
+    def get_rect(self):
+        return pygame.Rect(self.x, self.y, self.width, self.height)
+
+    def border(self):
+        self.x = max(0, min(self.x, width - self.width))
+
+class MainCat(Character):
+    def move(self, keys):
+        moving = False
+
+        if keys[pygame.K_a]:
+            self.x -= self.speed
+            self.img = self.jalan_kiri
+            moving = True
+
+        if keys[pygame.K_d]:
+            self.x += self.speed
+            self.img = self.jalan_kanan
+            moving = True
+
+        if not moving:
+            self.img = self.idle
+
+cat = MainCat(50, 400)
+
+ikan = pygame.image.load("cat_ikan.png").convert_alpha()
+ikan = pygame.transform.scale(ikan, (70, 70))
+ikans = []
+
+class Fish:
+    def __init__(self):
+        self.x = random.randint(0, width - 50)
+        self.y = -50
+        self.speed = random.uniform(2, 5)
+
+    def update(self):
+        self.y += self.speed
+
+    def draw(self, surface):
+        surface.blit(ikan, (self.x, self.y))
+
+    def get_rect(self):
+        return pygame.Rect(self.x, self.y, 50, 50)
+
+def spawn_fish():
+    ikans.append(Fish())
+
+konfetis = []
+
+def spawn_konfeti(x, y):
+    for _ in range(33):
+        konfetis.append({
+            "x": x,
+            "y": y,
+            "kika": random.uniform(-3, 4),
+            "loncat": random.uniform(-5, -1),
+            "life": random.randint(100, 120),
+            "color": (
+                random.randint(0, 255),
+                random.randint(0, 255),
+                random.randint(0, 255),
+            ),
+        })
+
+def update_konfeti():
+    for p in konfetis:
+        p["x"] += p["kika"]
+        p["y"] += p["loncat"]
+        p["loncat"] += 0.1
+        p["life"] -= 1
+
+def draw_konfeti(surface):
+    for p in konfetis:
+        pygame.draw.rect(surface, p["color"], (p["x"], p["y"], 7, 7))
+
+meledak = pygame.image.load("cat_meledak.png").convert_alpha()
+meledak = pygame.transform.scale(meledak, (150, 150))
+
+flash = pygame.Surface((width, height))
+flash.fill(win)
+
+spawn_timer = 0
+spawn_delay = 800
+flash_transparansi = 0
+
+def updater(dt):
+    global spawn_timer, score, game_over, posisi_meledak, flash_transparansi
+
+    keys = pygame.key.get_pressed()
+    cat.move(keys)
+    cat.border()
+
+    spawn_timer += dt
+    if spawn_timer > spawn_delay:
+        spawn_fish()
+        spawn_timer = 0
+
+    for p in ikans:
+        p.update()
+
+    cat_rect = cat.get_rect()
+    for p in ikans[:]:
+        if cat_rect.colliderect(p.get_rect()):
+            ikans.remove(p)
+            score += 1
+            makanikan.play()
+
+    ikans[:] = [p for p in ikans if p.y < height]
+
+    if score >= 15 and not game_over:
+        game_over = True
+        cat.alive = False
+        posisi_meledak = (cat.x, cat.y)
+        spawn_konfeti(cat.x, cat.y)
+        flash_transparansi = 255
+
+        pygame.mixer.music.pause()
+        pasmeledak.play()
+        anu.play()
+
+bg = pygame.image.load("cat_bg2.jpg").convert()
+bg = pygame.transform.scale(bg, (width, height))
+
+def draw():
+    screen.blit(bg, (0, 0))
+
+    if game_over:
+        font = pygame.font.SysFont(None, 335)
+        text = font.render("YOU WIN!", True, win)
+        screen.blit(text, (50, 100))
+
+    if cat.alive:
+        cat.draw(screen)
+
+    for p in ikans:
+        p.draw(screen)
+
+    if game_over:
+        update_konfeti()
+        draw_konfeti(screen)
+
+    if game_over and posisi_meledak:
+        screen.blit(meledak, posisi_meledak)
+
+    if flash_transparansi > 0:
+        flash.set_alpha(flash_transparansi)
+        screen.blit(flash, (0, 0))
+
+game_over = False
+running = True
+while running:
+    dt = clock.tick(60)
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    if not game_over:
+        updater(dt)
+    else:
+        update_konfeti()
+
+    draw()
+
+    if flash_transparansi > 0:
+        flash_transparansi -= 7
+
+    pygame.display.update()
+
+pygame.quit()
+sys.exit()
